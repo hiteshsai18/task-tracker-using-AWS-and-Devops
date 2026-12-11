@@ -1,0 +1,52 @@
+# The robot's instructions. GitHub reads this file automatically.
+name: CI
+
+# WHEN the robot wakes up
+on:
+  push:
+    branches: [main]        # every push to main
+  pull_request:
+    branches: [main]        # every pull request into main
+
+jobs:
+  # Job 1: check the code
+  test:
+    runs-on: ubuntu-latest  # GitHub gives the robot a fresh, empty Linux computer
+    steps:
+      - name: Get my code
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # use the same version as your Dockerfile's FROM line
+
+      - name: Install libraries
+        run: pip install -r requirements.txt pytest
+
+      - name: Run tests
+        run: pytest
+
+  # Job 2: pack and upload (only runs if Job 1 passed)
+  build-and-push:
+    needs: test                          # the gate: tests must pass first
+    if: github.event_name == 'push'      # pull requests only get tested, not published
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get my code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build the image and push it to Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/tasktracker:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/tasktracker:${{ github.sha }}
